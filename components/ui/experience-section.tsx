@@ -8,12 +8,13 @@ import { motion } from 'framer-motion';
 import { useOrbReveal, OrbLabel } from '@/lib/use-orb-reveal';
 import { useClearZone, useCalm, useFormation, ownsFormation, type FormationGeometry } from '@/lib/use-particle-anchor';
 import { particleInteraction, FORMATION_PULSE_MS } from '@/lib/particle-state';
+import { usePinnedSteps } from '@/lib/use-pinned-steps';
 
 // 002 · EXPERIENCE, the pinned stage (Sep 18 2026).
 //
 // The section is N screens tall and a full-height stage sticks to the top
 // of the viewport for the whole run. Scroll progress picks the active role
-// (stepped, with hysteresis). One role is visible at a time: an opaque text
+// (one gesture is one role, lib/use-pinned-steps.ts). One role is visible at a time: an opaque text
 // card on the left and the company's logo mark floating on the right in
 // brand color. While the stage is pinned the particle network itself morphs
 // into one living body between the card edge and the mark (useFormation):
@@ -230,38 +231,14 @@ export function ExperienceSection() {
 
   for (const r of ROLES) preload(r.logo.src, { as: 'image' });
 
-  // Scroll progress through the section picks the role. Stepped: the switch
-  // commits only once the scroll is HYSTERESIS past the midpoint.
-  useEffect(() => {
-    const onScroll = () => {
-      const s = sectionRef.current;
-      if (!s) return;
-      const r = s.getBoundingClientRect();
-      const range = r.height - window.innerHeight;
-      if (range <= 0) return;
-      const p = Math.min(1, Math.max(0, -r.top / range));
-      const raw = p * (N - 1);
-      setActive(prev => {
-        const nearest = Math.round(raw);
-        if (nearest === prev) return prev;
-        return Math.abs(raw - prev) > 0.5 + HYSTERESIS ? nearest : prev;
-      });
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
-  const scrollToRole = (i: number) => {
-    const s = sectionRef.current;
-    if (!s) return;
-    const top = s.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({ top: top + i * window.innerHeight, behavior: 'smooth' });
-  };
+  // One swipe, wheel burst, key or phone swipe moves exactly one role while
+  // the stage is pinned (lib/use-pinned-steps.ts); native scrolling still
+  // picks the role by position with HYSTERESIS.
+  const goToRole = usePinnedSteps(sectionRef, N, active, setActive, HYSTERESIS);
 
   // The strip's Next: the following role, or on to 003 · PROJECTS after the last.
   const goNext = () => {
-    if (active < N - 1) { scrollToRole(active + 1); return; }
+    if (active < N - 1) { goToRole(active + 1); return; }
     const s = sectionRef.current;
     if (s) window.scrollTo({ top: s.getBoundingClientRect().bottom + window.scrollY, behavior: 'smooth' });
   };
